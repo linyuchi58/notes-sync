@@ -1,0 +1,548 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>高鐵追票小幫手</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23f26a21'/%3E%3Cpath d='M6 20h20l-3-8H11z' fill='%23fff'/%3E%3C/svg%3E">
+<style>
+/*
+VOICE: 冷靜可靠的車站資訊看板，關鍵時刻大聲提醒
+IDEA: 高鐵月台的發車資訊板＋車票
+PICTURE: 追蹤中的車次列表本身，有位時整列亮橘
+COLOUR/TYPE: 炭灰 #20252b、高鐵橘 #f26a21、有位綠、有限琥珀；系統正黑體
+LAYOUT: 頂部狀態列 → 有票警示帶 → 左查詢/右追蹤 → 紀錄與統計
+*/
+:root{color-scheme:light dark;
+--bg:light-dark(#f4f5f7,#121418);--card:light-dark(#fff,#1b1e24);--ink:light-dark(#1d2127,#e9ebee);
+--mute:light-dark(#6a717c,#9aa1ab);--line:light-dark(#e3e6ea,#2b3038);--soft:light-dark(#f7f8fa,#20242b);
+--brand:#f26a21;--brand-ink:#fff;--char:#20252b;
+--ok:light-dark(#11803a,#3fcf72);--okbg:light-dark(#e5f6eb,#16301f);
+--lim:light-dark(#a35f00,#f2b04a);--limbg:light-dark(#fff3dc,#33280f);
+--full:light-dark(#8a9099,#7c838d);--fullbg:light-dark(#eef0f2,#262a31);
+--err:light-dark(#c62828,#ff7b72)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 -apple-system,BlinkMacSystemFont,"Segoe UI","Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+button,input,select{font:inherit;color:inherit}
+a{color:var(--brand)}
+.top{background:var(--char);color:#fff;padding:12px max(4vw,14px);display:flex;gap:14px;align-items:center;flex-wrap:wrap;position:sticky;top:0;z-index:20}
+.logo{display:flex;align-items:center;gap:10px;font-weight:800;font-size:19px;letter-spacing:.5px}
+.logo i{width:30px;height:30px;border-radius:8px;background:var(--brand);display:grid;place-items:center;font-style:normal}
+.status{display:flex;gap:8px;align-items:center;font-size:14px;opacity:.92;flex:1;flex-wrap:wrap}
+.dot{width:9px;height:9px;border-radius:50%;background:#3fcf72;box-shadow:0 0 0 0 #3fcf7288;animation:pulse 2s infinite}
+.dot.bad{background:#ff6b5b;animation:none}.dot.demo{background:#f2b04a}
+@keyframes pulse{70%{box-shadow:0 0 0 8px #3fcf7200}100%{box-shadow:0 0 0 0 #3fcf7200}}
+.tbtn{background:#ffffff1a;border:1px solid #ffffff33;color:#fff;border-radius:999px;padding:8px 14px;cursor:pointer;min-height:40px}
+.tbtn:hover{background:#ffffff2e}.tbtn.on{background:var(--brand);border-color:var(--brand)}
+.wrap{max-width:1240px;margin:auto;padding:18px max(4vw,14px) 60px}
+.banner{border-radius:14px;padding:14px 18px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start;flex-wrap:wrap}
+.banner.demo{background:var(--limbg);color:var(--ink);border:1px solid color-mix(in srgb,var(--lim) 35%,transparent)}
+.banner b{display:block}
+.hot{background:var(--brand);color:#fff;border-radius:16px;padding:18px 20px;margin-bottom:18px;box-shadow:0 10px 30px #f26a2140;display:none}
+.hot.show{display:block;animation:pop .4s}
+@keyframes pop{from{transform:scale(.97);opacity:.4}}
+.hot h2{margin:0 0 10px;font-size:clamp(22px,3vw,30px);line-height:1.1}
+.hotrow{display:flex;flex-wrap:wrap;gap:10px;align-items:center;background:#ffffff1f;border-radius:12px;padding:10px 12px;margin-top:8px}
+.hotrow .tn{font-size:22px;font-weight:800;font-variant-numeric:tabular-nums}
+.hotrow .sp{flex:1}
+.wbtn{background:#fff;color:#c2490c;border:0;border-radius:999px;padding:9px 16px;font-weight:700;cursor:pointer;text-decoration:none;min-height:40px;display:inline-flex;align-items:center}
+.wbtn.ghost{background:#ffffff26;color:#fff}
+.grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:18px;align-items:start}
+@media(max-width:900px){.grid{grid-template-columns:minmax(0,1fr)}}
+.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}
+.card h3{margin:0 0 12px;font-size:19px}
+.sub{color:var(--mute);font-size:14px}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;min-height:44px;border:1px solid var(--line);background:var(--soft);border-radius:10px;padding:8px 12px;font-size:16px}
+input:focus,select:focus,button:focus-visible{outline:2px solid var(--brand);outline-offset:1px}
+.row{display:flex;gap:10px;align-items:flex-end;flex-wrap:wrap}.row>*{flex:1 1 120px}
+.swap{flex:0 0 44px;height:44px;border-radius:10px;border:1px solid var(--line);background:var(--soft);cursor:pointer;font-size:18px}
+.chips{display:flex;gap:6px;flex-wrap:wrap;margin-top:6px}
+.chip{border:1px solid var(--line);background:var(--soft);border-radius:999px;padding:5px 12px;font-size:14px;cursor:pointer;min-height:34px}
+.chip.on{background:var(--ink);color:var(--card);border-color:var(--ink)}
+.seg{display:flex;border:1px solid var(--line);border-radius:10px;overflow:hidden}
+.seg button{flex:1;border:0;background:var(--soft);padding:9px 6px;cursor:pointer;min-height:42px;font-size:15px}
+.seg button.on{background:var(--ink);color:var(--card)}
+.btn{background:var(--brand);color:var(--brand-ink);border:0;border-radius:999px;padding:10px 18px;font-weight:700;cursor:pointer;min-height:44px}
+.btn:disabled{opacity:.5;cursor:default}
+.btn.sec{background:var(--soft);color:var(--ink);border:1px solid var(--line);font-weight:600}
+.btn.sm{padding:6px 12px;min-height:34px;font-size:14px}
+.check{display:flex;gap:8px;align-items:center;color:var(--ink);font-size:15px;margin-top:10px;cursor:pointer}
+.check input{width:20px;height:20px;min-height:0}
+.note{font-size:14px;padding:10px 12px;border-radius:10px;background:var(--soft);margin-top:10px}
+.note.err{color:var(--err)}
+.tlist{margin-top:12px;border-top:1px solid var(--line);max-height:520px;overflow:auto}
+.tr{display:grid;grid-template-columns:28px 64px minmax(0,1fr) auto;gap:8px;align-items:center;padding:9px 4px;border-bottom:1px solid var(--line)}
+.tr.gone{opacity:.42}
+.tr input{width:20px;height:20px;min-height:0}
+.no{font-weight:800;font-variant-numeric:tabular-nums}
+.tm{font-variant-numeric:tabular-nums;white-space:nowrap}
+.tm small{color:var(--mute)}
+.pills{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.pill{font-size:13px;border-radius:999px;padding:3px 9px;white-space:nowrap;font-weight:600}
+.l2{background:var(--okbg);color:var(--ok)}.l1{background:var(--limbg);color:var(--lim)}.l0{background:var(--fullbg);color:var(--full)}.ln{background:var(--fullbg);color:var(--mute);font-weight:400}
+.wcard{border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden;background:var(--card)}
+.whead{display:flex;gap:10px;align-items:center;flex-wrap:wrap;padding:12px 14px;background:var(--soft)}
+.whead .rt{font-size:19px;font-weight:800}
+.whead .dt{font-weight:700}
+.tag{font-size:12.5px;border:1px solid var(--line);border-radius:999px;padding:2px 9px;color:var(--mute);background:var(--card)}
+.tag.go{background:var(--brand);color:#fff;border-color:var(--brand);font-weight:700}
+.wmeta{font-size:13px;color:var(--mute);padding:6px 14px;display:flex;gap:12px;flex-wrap:wrap;border-bottom:1px solid var(--line)}
+.wtr{display:grid;grid-template-columns:62px minmax(0,1fr) auto;gap:10px;align-items:center;padding:9px 14px;border-bottom:1px solid var(--line)}
+.wtr:last-child{border-bottom:0}
+.wtr.good{background:color-mix(in srgb,var(--brand) 12%,transparent);box-shadow:inset 4px 0 0 var(--brand)}
+.wtr.gone{opacity:.4}
+.hist{display:flex;gap:2px;margin-top:3px}.hist span{width:8px;height:8px;border-radius:2px}
+.h2{background:var(--ok)}.h1{background:var(--lim)}.h0{background:var(--full);opacity:.5}
+.ibtn{border:1px solid var(--line);background:var(--card);border-radius:999px;padding:5px 11px;cursor:pointer;font-size:13.5px;min-height:34px}
+.ibtn:hover{border-color:var(--brand)}
+.empty{text-align:center;padding:30px 10px;color:var(--mute)}
+.bottom{display:grid;grid-template-columns:minmax(0,7fr) minmax(0,5fr);gap:18px;margin-top:18px}
+@media(max-width:900px){.bottom{grid-template-columns:minmax(0,1fr)}}
+.ev{display:grid;grid-template-columns:70px minmax(0,1fr);gap:10px;padding:8px 0;border-bottom:1px solid var(--line);font-size:14.5px}
+.ev time{color:var(--mute);font-variant-numeric:tabular-nums;font-size:13px}
+.ev .k{font-weight:700;margin-right:6px}
+.k.release{color:var(--ok)}.k.split{color:var(--brand)}.k.soldout{color:var(--full)}.k.error{color:var(--err)}.k.info{color:var(--mute)}
+.bars{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;align-items:end;height:110px;margin-top:8px}
+.bars div{background:var(--brand);border-radius:3px 3px 0 0;min-height:2px;opacity:.85}
+.bx{display:grid;grid-template-columns:repeat(24,minmax(0,1fr));gap:3px;font-size:11px;color:var(--mute);text-align:center}
+.tips{margin:0;padding-left:20px;font-size:14.5px}.tips li{margin:6px 0}
+dialog{border:0;border-radius:18px;padding:0;width:min(680px,94vw);max-height:90vh;background:var(--card);color:var(--ink);box-shadow:0 30px 80px #0008}
+dialog::backdrop{background:#0009}
+.dlg{padding:20px 22px;overflow:auto;max-height:90vh}
+.dlg h3{margin:0 0 6px}
+fieldset{border:1px solid var(--line);border-radius:14px;padding:6px 14px 14px;margin:14px 0}
+legend{font-weight:800;padding:0 6px}
+.toast{position:fixed;left:50%;bottom:24px;transform:translateX(-50%);background:var(--char);color:#fff;padding:11px 18px;border-radius:999px;z-index:99;opacity:0;transition:.25s;pointer-events:none;max-width:92vw}
+.toast.show{opacity:1}
+.kbd{font-family:ui-monospace,Menlo,Consolas,monospace;font-size:13px;background:var(--soft);padding:1px 6px;border-radius:6px;overflow-wrap:anywhere}
+@media(max-width:600px){.hotrow .sp{flex:1 1 100%;order:1}.hotrow .tn{order:0}.hotrow .wbtn{order:2;flex:1;justify-content:center}.status{flex:1 1 100%;order:3}.top .tbtn{padding:6px 12px}.tr{grid-template-columns:26px 54px minmax(0,1fr)}.tr .pills{grid-column:2/-1;justify-content:flex-start}.wtr{grid-template-columns:54px minmax(0,1fr)}.wtr .pills{grid-column:1/-1;justify-content:flex-start}}
+@media(prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="logo"><i>高</i>高鐵追票小幫手</div>
+  <div class="status" id="status"><span class="dot"></span><span>連線中…</span></div>
+  <button class="tbtn" id="alertBtn">啟用聲音與桌面提醒</button>
+  <button class="tbtn" id="settingsBtn">設定</button>
+</header>
+
+<main class="wrap">
+  <div id="demoBanner" class="banner demo" hidden>
+    <div style="flex:1 1 300px"><b>目前顯示的是示範資料</b>
+    <span class="sub">座位狀態是隨機模擬的，方便你先熟悉操作。到「設定」填入免費的 TDX 金鑰後，就會改用交通部的真實資料。</span></div>
+    <button class="btn sm" id="demoSetup">開始設定</button>
+  </div>
+
+  <section class="hot" id="hot" aria-live="assertive">
+    <h2 id="hotTitle">現在有票可以訂！</h2>
+    <div id="hotList"></div>
+  </section>
+
+  <div class="grid">
+    <section class="card" aria-labelledby="findTitle">
+      <h3 id="findTitle">找車次、加入追蹤</h3>
+      <div class="row">
+        <div><label for="fO">起站</label><select id="fO"></select></div>
+        <button class="swap" id="swap" title="起訖站互換" aria-label="起訖站互換">⇄</button>
+        <div><label for="fD">到站</label><select id="fD"></select></div>
+      </div>
+      <label for="fDate">乘車日期</label>
+      <input type="date" id="fDate">
+      <div class="chips" id="dateChips"></div>
+      <div class="sub" id="openInfo" style="margin-top:6px"></div>
+      <div class="row">
+        <div><label for="fFrom">最早出發</label><input type="time" id="fFrom" value="06:00"></div>
+        <div><label for="fTo">最晚出發</label><input type="time" id="fTo" value="23:59"></div>
+      </div>
+      <label>想要的車廂</label>
+      <div class="seg" id="segSeat"><button data-v="std" class="on">標準車廂</button><button data-v="biz">商務車廂</button><button data-v="any">都可以</button></div>
+      <label>什麼時候通知我</label>
+      <div class="seg" id="segLevel"><button data-v="limited" class="on">有任何座位就通知</button><button data-v="available">「尚有座位」才通知</button></div>
+      <label class="check"><input type="checkbox" id="fSplit" checked> 直達買不到時，幫我找「同車分段」的組合</label>
+      <label for="fNote">備註（選填）</label>
+      <input id="fNote" maxlength="40" placeholder="例如：過年回家、帶爸媽">
+      <div class="row" style="margin-top:14px">
+        <button class="btn sec" id="browseBtn">查詢車次與座位</button>
+        <button class="btn" id="watchWindowBtn">追蹤這個時段所有車次</button>
+      </div>
+      <div id="browseNote"></div>
+      <div id="browseList"></div>
+      <div class="row" id="selBar" hidden style="margin-top:12px">
+        <div class="sub" id="selCount"></div>
+        <button class="btn" id="watchSelBtn" style="flex:0 0 auto">追蹤勾選的車次</button>
+      </div>
+    </section>
+
+    <section class="card" aria-labelledby="watchTitle">
+      <div class="row" style="align-items:center;margin-bottom:6px">
+        <h3 id="watchTitle" style="margin:0">追蹤中</h3>
+        <div style="flex:0 0 auto;display:flex;gap:6px">
+          <button class="ibtn" id="checkNow">立即檢查</button>
+        </div>
+      </div>
+      <div class="sub" style="margin-bottom:10px">橘色亮起的車次＝現在符合你的條件，可以去訂。只要這個程式開著，關掉網頁也會繼續盯，並寄 Email / 推播給你。</div>
+      <div id="watches"></div>
+    </section>
+  </div>
+
+  <div class="bottom">
+    <section class="card">
+      <div class="row" style="align-items:center"><h3 style="margin:0">動態紀錄</h3>
+        <div style="flex:0 0 auto;display:flex;gap:6px"><select id="evFilter" style="min-height:34px;padding:4px 8px;font-size:14px;width:auto">
+          <option value="">全部</option><option value="release">只看釋票</option><option value="error">只看錯誤</option></select>
+          <button class="ibtn" id="evClear">清除</button></div></div>
+      <div id="events" style="margin-top:8px;max-height:420px;overflow:auto"></div>
+    </section>
+    <section class="card">
+      <h3>釋票通常在幾點出現？</h3>
+      <div class="sub" id="statSub">根據這台電腦偵測到的釋票紀錄統計（越用越準）。</div>
+      <div class="bars" id="bars"></div>
+      <div class="bx" id="barx"></div>
+      <h3 style="margin-top:22px">搶票小知識</h3>
+      <ul class="tips">
+        <li><b>開賣：</b>平日可訂 29 天內（含當日）的車票，凌晨 00:00 開放；連假疏運期依高鐵公告。</li>
+        <li><b>凌晨釋票：</b>訂位後須在訂位日起 3 天內付款，逾期沒付的座位會在凌晨被釋出。</li>
+        <li><b>發車前：</b>退票、改票最晚到發車前 30 分鐘，所以當天發車前 1 小時常有零星釋出。</li>
+        <li><b>分段買：</b>長途售完時，拆成兩段（例如台北→台中、台中→左營）有時買得到，本工具會自動幫你找。</li>
+        <li><b>資料延遲：</b>開放資料不是即時的，收到通知請立刻用「T-EX 行動購票」App 嘗試，以訂位系統為準。</li>
+      </ul>
+    </section>
+  </div>
+</main>
+
+<dialog id="dlg"><form class="dlg" id="setForm" method="dialog">
+  <h3>設定</h3>
+  <div class="sub">所有資料只存在你自己電腦的 <span class="kbd">data/config.json</span>，不會上傳到任何地方。</div>
+
+  <fieldset><legend>① TDX 資料金鑰（必填，免費）</legend>
+    <div class="sub">到 <a href="https://tdx.transportdata.tw/register" target="_blank" rel="noopener">TDX 運輸資料流通服務</a> 註冊會員 → 審核通過後到「會員中心 › 資料服務 › API 金鑰」複製 Client Id 和 Client Secret。</div>
+    <label for="sCid">Client Id</label><input id="sCid" autocomplete="off">
+    <label for="sSecret">Client Secret</label><input id="sSecret" type="password" autocomplete="off" placeholder="">
+    <label class="check"><input type="checkbox" id="sDemo"> 先用示範資料（不連 TDX）</label>
+    <div class="row" style="margin-top:10px"><button type="button" class="btn sec sm" data-test="tdx" style="flex:0 0 auto">測試連線</button></div>
+  </fieldset>
+
+  <fieldset><legend>② Email 通知</legend>
+    <label class="check"><input type="checkbox" id="eOn"> 有票時寄 Email 給我</label>
+    <div class="chips" style="margin-top:8px"><button type="button" class="chip" id="gmailPreset">套用 Gmail 設定</button></div>
+    <div class="sub" style="margin-top:6px">Gmail 需開啟兩步驟驗證，再到 <a href="https://myaccount.google.com/apppasswords" target="_blank" rel="noopener">應用程式密碼</a> 產生 16 碼密碼填在下面（不是你的 Gmail 登入密碼）。</div>
+    <label for="eTo">收件人（可用逗號分隔多個）</label><input id="eTo" type="text" inputmode="email" placeholder="you@gmail.com">
+    <div class="row">
+      <div><label for="eHost">SMTP 主機</label><input id="eHost"></div>
+      <div style="flex:0 1 110px"><label for="ePort">連接埠</label><input id="ePort" type="number"></div>
+      <div style="flex:0 1 140px"><label for="eSec">加密</label><select id="eSec"><option value="ssl">SSL</option><option value="starttls">STARTTLS</option><option value="none">無</option></select></div>
+    </div>
+    <label for="eUser">SMTP 帳號</label><input id="eUser" autocomplete="off">
+    <label for="ePass">SMTP 密碼／應用程式密碼</label><input id="ePass" type="password" autocomplete="off">
+    <div class="row" style="margin-top:10px"><button type="button" class="btn sec sm" data-test="email" style="flex:0 0 auto">寄測試信</button></div>
+  </fieldset>
+
+  <fieldset><legend>③ 手機推播（選用，推薦）</legend>
+    <div class="sub">在手機安裝免費 App「ntfy」，訂閱下面這個主題名稱，就能收到即時推播（比 Email 快）。主題名稱請取得難猜一點。</div>
+    <label class="check"><input type="checkbox" id="nOn"> 有票時推播到手機</label>
+    <div class="row"><div><label for="nTopic">主題名稱</label><input id="nTopic" autocomplete="off"></div>
+      <button type="button" class="btn sec sm" id="nRand" style="flex:0 0 auto">產生一個</button></div>
+    <label for="nServer">伺服器</label><input id="nServer">
+    <div class="row" style="margin-top:10px"><button type="button" class="btn sec sm" data-test="ntfy" style="flex:0 0 auto">送測試推播</button></div>
+  </fieldset>
+
+  <fieldset><legend>④ 檢查頻率與提醒</legend>
+    <div class="row">
+      <div><label for="pToday">當天車次每幾秒檢查</label><input id="pToday" type="number" min="20"></div>
+      <div><label for="pFuture">之後日期每幾秒檢查</label><input id="pFuture" type="number" min="60"></div>
+    </div>
+    <div class="sub" style="margin-top:6px">TDX 的資料本身也是定期更新（當天約每幾分鐘、未來日期一天數次），檢查太頻繁不會更快，只會多用點數。建議維持預設 60 / 300 秒。</div>
+    <label for="nCool">同一班車重複通知的間隔（分鐘）</label><input id="nCool" type="number" min="0">
+    <div class="row">
+      <div><label for="qS">安靜時段開始</label><input id="qS" type="time"></div>
+      <div><label for="qE">安靜時段結束</label><input id="qE" type="time"></div>
+    </div>
+    <div class="sub">安靜時段內手機推播改為一般優先度（不會強制響鈴），Email 照常寄。</div>
+    <label class="check"><input type="checkbox" id="nSold"> 有票又被訂走時也通知我（讓我知道不用再試）</label>
+    <label class="check"><input type="checkbox" id="nOpen"> 開賣前一晚 23:50 提醒我</label>
+  </fieldset>
+  <div class="row" style="justify-content:flex-end">
+    <button type="button" class="btn sec" id="setCancel" style="flex:0 0 auto">取消</button>
+    <button type="submit" class="btn" style="flex:0 0 auto">儲存設定</button>
+  </div>
+</form></dialog>
+
+<div class="toast" id="toast" role="status"></div>
+
+<script>
+{
+const $=s=>document.querySelector(s), $$=s=>[...document.querySelectorAll(s)];
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const WD='日一二三四五六';
+const LV={2:'尚有座位',1:'座位有限',0:'已售完'};
+const LVs={2:'有位',1:'有限',0:'售完'};
+const expanded=new Set();let pendingDel=null,S=null, ST={}, events=[], seq=0, firstLoad=true, alertsOn=false, actx=null, flashTimer=null, browseData=null;
+const pref={seat:'std',level:'limited'};
+const store={get(k,d){try{const v=localStorage.getItem('thsr.'+k);return v==null?d:JSON.parse(v)}catch(e){return d}},set(k,v){try{localStorage.setItem('thsr.'+k,JSON.stringify(v))}catch(e){}}};
+
+function toast(m){const t=$('#toast');t.textContent=m;t.classList.add('show');clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove('show'),3200)}
+async function api(path,body){
+  const r=await fetch(path,body===undefined?{}:{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)});
+  const j=await r.json().catch(()=>({error:'伺服器回應異常'}));
+  if(!r.ok||j.error)throw new Error(j.error||('HTTP '+r.status));
+  return j;
+}
+const pad=n=>String(n).padStart(2,'0');
+const ymd=d=>d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());
+const twNow=()=>{const d=new Date();return new Date(d.getTime()+(d.getTimezoneOffset()+480)*60000)};
+function dlabel(s){const d=new Date(s+'T00:00:00');return `${d.getMonth()+1}/${d.getDate()}（${WD[d.getDay()]}）`}
+function ago(iso){if(!iso)return'';const s=(Date.now()-new Date(iso).getTime())/1000;if(s<60)return'剛剛';if(s<3600)return Math.floor(s/60)+' 分鐘前';if(s<86400)return Math.floor(s/3600)+' 小時前';return Math.floor(s/86400)+' 天前'}
+function hm(iso){if(!iso)return'—';const d=new Date(iso);return isNaN(d)?String(iso).slice(11,16):pad(d.getHours())+':'+pad(d.getMinutes())}
+const sname=id=>(S&&Object.fromEntries(S.stations))[id]||id;
+const tno=n=>String(n).padStart(4,'0');
+const pill=(lv,label)=>`<span class="pill ${lv==null?'ln':'l'+lv}">${label} ${lv==null?'無資料':LVs[lv]}</span>`;
+
+/* ---------- form ---------- */
+function fillStations(){
+  const opts=S.stations.map(([id,n])=>`<option value="${esc(id)}">${esc(n)}</option>`).join('');
+  $('#fO').innerHTML=opts;$('#fD').innerHTML=opts;
+  const last=store.get('form',{});
+  $('#fO').value=last.o||'1000';$('#fD').value=last.d||'1070';
+  const t=twNow();$('#fDate').value=last.date&&last.date>=ymd(t)?last.date:ymd(t);
+  if(last.from)$('#fFrom').value=last.from; if(last.to)$('#fTo').value=last.to;
+  setSeg('#segSeat',last.seat||'std');setSeg('#segLevel',last.level||'limited');
+  if(last.split===false)$('#fSplit').checked=false;
+  dateChips();openInfo();
+}
+function saveForm(){store.set('form',{o:$('#fO').value,d:$('#fD').value,date:$('#fDate').value,from:$('#fFrom').value,to:$('#fTo').value,seat:pref.seat,level:pref.level,split:$('#fSplit').checked})}
+function setSeg(sel,v){$$(sel+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));pref[sel==='#segSeat'?'seat':'level']=v}
+$$('.seg').forEach(seg=>seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg('#'+seg.id,b.dataset.v);saveForm()}));
+function dateChips(){
+  const t=twNow(),add=n=>{const d=new Date(t);d.setDate(d.getDate()+n);return ymd(d)};
+  const nextW=w=>{const d=new Date(t);d.setDate(d.getDate()+((w-d.getDay()+7)%7||7));return ymd(d)};
+  const list=[['今天',add(0)],['明天',add(1)],['後天',add(2)],['下個週五',nextW(5)],['下個週日',nextW(0)]];
+  $('#dateChips').innerHTML=list.map(([l,v])=>`<button type="button" class="chip ${$('#fDate').value===v?'on':''}" data-d="${v}">${l}</button>`).join('');
+}
+$('#dateChips').addEventListener('click',e=>{const b=e.target.closest('[data-d]');if(!b)return;$('#fDate').value=b.dataset.d;dateChips();openInfo();saveForm();clearBrowse()});
+function openInfo(){
+  const v=$('#fDate').value;if(!v||!S)return;
+  const d=new Date(v+'T00:00:00'),o=new Date(d);o.setDate(o.getDate()-S.open_days);
+  const t=twNow();t.setHours(0,0,0,0);
+  const days=Math.round((d-t)/864e5);
+  $('#openInfo').innerHTML= days<0?'<span style="color:var(--err)">這天已經過去了</span>':
+    (o<=t?`${dlabel(v)}，距今 ${days} 天，已開放訂位。`:`${dlabel(v)} 的車票將於 <b>${dlabel(ymd(o))} 00:00</b> 開放訂位（一般規則，連假依高鐵公告）。可以先加入追蹤。`);
+}
+['#fDate','#fO','#fD','#fFrom','#fTo'].forEach(s=>$(s).addEventListener('change',()=>{dateChips();openInfo();saveForm();clearBrowse()}));
+$('#fSplit').addEventListener('change',saveForm);
+$('#swap').addEventListener('click',()=>{const a=$('#fO').value;$('#fO').value=$('#fD').value;$('#fD').value=a;saveForm();clearBrowse()});
+function clearBrowse(){browseData=null;$('#browseList').innerHTML='';$('#browseNote').innerHTML='';$('#selBar').hidden=true}
+function formBase(){
+  const o=$('#fO').value,d=$('#fD').value;
+  if(o===d){toast('起站和到站不能一樣');return null}
+  if(!$('#fDate').value){toast('請選日期');return null}
+  return {origin:o,dest:d,date:$('#fDate').value,seat:pref.seat,min_level:pref.level,split:$('#fSplit').checked,note:$('#fNote').value.trim(),time_from:$('#fFrom').value||'00:00',time_to:$('#fTo').value||'23:59'};
+}
+$('#browseBtn').addEventListener('click',async()=>{
+  const f=formBase();if(!f)return;
+  const b=$('#browseBtn');b.disabled=true;b.textContent='查詢中…';
+  try{
+    const j=await api(`/api/browse?date=${f.date}&o=${f.origin}&d=${f.dest}`);
+    browseData=j;renderBrowse();
+  }catch(e){$('#browseNote').innerHTML=`<div class="note err">${esc(e.message)}</div>`}
+  finally{b.disabled=false;b.textContent='查詢車次與座位'}
+});
+function renderBrowse(){
+  const j=browseData;if(!j)return;
+  const a=$('#fFrom').value||'00:00',z=$('#fTo').value||'23:59';
+  const rows=j.trains.filter(t=>t.dep>=a&&t.dep<=z);
+  const m=j.meta||{};
+  $('#browseNote').innerHTML=(j.note?`<div class="note">${esc(j.note)}</div>`:'')+
+    `<div class="sub" style="margin-top:10px">共 ${rows.length} 班 ${m.src_update?'・座位資料時間 '+esc(hm(m.src_update)):''}${m.source?'（'+esc(m.source)+'）':''}${j.demo?'・示範資料':''}</div>`;
+  if(!rows.length){$('#browseList').innerHTML='<div class="empty">這個時段沒有車次</div>';$('#selBar').hidden=true;return}
+  $('#browseList').innerHTML='<div class="tlist">'+rows.map(t=>`<label class="tr ${t.departed?'gone':''}">
+    <input type="checkbox" value="${esc(t.train)}" ${t.departed?'disabled':''}>
+    <span class="no">${esc(tno(t.train))}</span>
+    <span class="tm">${esc(t.dep)} → ${esc(t.arr)} <small>${t.departed?'已發車':''}</small></span>
+    <span class="pills">${pill(t.std,'標準')}${pill(t.biz,'商務')}</span></label>`).join('')+'</div>';
+  $('#selBar').hidden=false;updSel();
+}
+$('#browseList').addEventListener('change',updSel);
+function updSel(){const n=$$('#browseList input:checked').length;$('#selCount').textContent=n?`已勾選 ${n} 班`:'勾選想搭的車次，或直接追蹤整個時段';$('#watchSelBtn').disabled=!n}
+async function addWatch(body){
+  try{await api('/api/watch',body);toast('已加入追蹤，開始幫你盯！');await refresh(true);
+    if(!alertsOn)setTimeout(()=>toast('記得按右上角「啟用聲音與桌面提醒」'),3400);
+  }catch(e){toast(e.message)}
+}
+$('#watchSelBtn').addEventListener('click',()=>{const f=formBase();if(!f)return;const trains=$$('#browseList input:checked').map(i=>i.value);addWatch({...f,mode:'trains',trains})});
+$('#watchWindowBtn').addEventListener('click',()=>{const f=formBase();if(!f)return;addWatch({...f,mode:'window'})});
+
+/* ---------- watches ---------- */
+function renderWatches(){
+  const ws=S.watches.slice().sort((a,b)=>(b.active-a.active)||a.date.localeCompare(b.date));
+  if(!ws.length){$('#watches').innerHTML='<div class="empty">還沒有追蹤任何車次。<br>在左邊選好起訖站和日期，按「查詢」或「追蹤這個時段」。</div>';return}
+  $('#watches').innerHTML=ws.map(w=>{
+    const good=w.trains.filter(t=>t.good&&!t.departed);
+    const cond=`${{std:'標準車廂',biz:'商務車廂',any:'不限車廂'}[w.seat]}・${w.min_level==='available'?'尚有座位才通知':'有位就通知'}${w.split?'・找分段':''}`;
+    const scope=w.mode==='trains'?w.trains.length+' 班指定車次':`${esc(w.time_from)}–${esc(w.time_to)} 出發`;
+    const st=!w.active?(w.expired?'已結束':'已暫停'):w.not_open?`${dlabel(w.open_date)} 開賣`:w.error?'<span style="color:var(--err)">'+esc(w.error)+'</span>':
+      (w.checked?`${ago(w.checked)}檢查・${w.next_in}s 後再查`:'等待第一次檢查…');
+    const shown=(expanded.has(w.id)||w.trains.length<=8)?w.trains:w.trains.filter(t=>t.good&&!t.departed);
+    const hidden=w.trains.length-shown.length;
+    const rows=w.trains.length?shown.map(t=>`<div class="wtr ${t.good&&!t.departed?'good':''} ${t.departed?'gone':''}">
+      <span class="no">${esc(tno(t.train))}</span>
+      <span class="tm">${esc(t.dep)} → ${esc(t.arr)} <small>${t.departed?'已發車':t.good&&t.since?ago(t.since).replace('前','')+'起有位':''}</small>
+        <span class="hist" title="最近狀態變化">${(t.hist||[]).map(h=>{const lv=w.seat==='biz'?h.biz:w.seat==='any'?Math.max(h.std??-1,h.biz??-1):h.std;return `<span class="h${lv<0||lv==null?0:lv}"></span>`}).join('')}</span></span>
+      <span class="pills">${w.not_open?'<span class="pill ln">尚未開賣</span>':pill(t.std,'標準')+pill(t.biz,'商務')}${t.good&&!t.departed?`<button class="ibtn" data-copy="${esc(w.id)}|${esc(t.train)}">複製</button>`:''}</span></div>`).join('')+(w.trains.length>8?`<div class="wtr" style="display:block;text-align:center"><button class="ibtn" data-act="more" data-id="${esc(w.id)}">${expanded.has(w.id)?'只顯示可訂的車次':`顯示全部 ${w.trains.length} 班${hidden?`（另有 ${hidden} 班目前不符合條件）`:''}`}</button></div>`:'')
+      :`<div class="empty" style="padding:16px">${w.active?(w.not_open?'尚未開賣，開賣後自動開始檢查座位':'讀取車次中…'):'—'}</div>`;
+    return `<article class="wcard">
+      <div class="whead"><span class="dt">${esc(dlabel(w.date))}</span><span class="rt">${esc(sname(w.origin))} → ${esc(sname(w.dest))}</span>
+        ${good.length?`<span class="tag go">${good.length} 班可訂</span>`:''}${w.note?`<span class="tag">${esc(w.note)}</span>`:''}
+        <span style="flex:1"></span>
+        <button class="ibtn" data-act="toggle" data-id="${esc(w.id)}">${w.active?'暫停':'恢復'}</button>
+        <button class="ibtn" data-act="edit" data-id="${esc(w.id)}">修改</button>
+        <button class="ibtn" data-act="del" data-id="${esc(w.id)}">${pendingDel===w.id?'確定刪除？':'刪除'}</button></div>
+      <div class="wmeta"><span>${scope}</span><span>${cond}</span><span>${st}</span>${w.meta&&w.meta.src_update?`<span>資料時間 ${esc(hm(w.meta.src_update))}</span>`:''}</div>
+      ${rows}</article>`}).join('');
+}
+$('#watches').addEventListener('click',async e=>{
+  const c=e.target.closest('[data-copy]');if(c){const[id,tr]=c.dataset.copy.split('|');copyInfo(id,tr);return}
+  const b=e.target.closest('[data-act]');if(!b)return;
+  const id=b.dataset.id,w=S.watches.find(x=>x.id===id);
+  if(b.dataset.act==='del'){if(pendingDel!==id){pendingDel=id;renderWatches();setTimeout(()=>{if(pendingDel===id){pendingDel=null;renderWatches()}},4000);return}
+    pendingDel=null;await api('/api/watch/delete',{id});toast('已刪除');refresh(true)}
+  if(b.dataset.act==='more'){expanded.has(id)?expanded.delete(id):expanded.add(id);renderWatches();return}
+  if(b.dataset.act==='toggle'){await api('/api/watch/toggle',{id});refresh(true)}
+  if(b.dataset.act==='edit'&&w){
+    $('#fO').value=w.origin;$('#fD').value=w.dest;$('#fDate').value=w.date;$('#fFrom').value=w.time_from;$('#fTo').value=w.time_to;
+    setSeg('#segSeat',w.seat);setSeg('#segLevel',w.min_level);$('#fSplit').checked=!!w.split;$('#fNote').value=w.note||'';
+    await api('/api/watch/delete',{id});dateChips();openInfo();saveForm();
+    toast('已載入到左邊表單，調整後重新加入追蹤');$('#browseBtn').click();window.scrollTo({top:0,behavior:'smooth'});refresh(true)}
+});
+function copyInfo(id,tr){
+  const w=S.watches.find(x=>x.id===id);if(!w)return;const t=w.trains.find(x=>x.train===tr)||{};
+  const txt=`${w.date} ${dlabel(w.date)} ${sname(w.origin)}→${sname(w.dest)} ${tno(tr)}次 ${t.dep||''}出發 ${{std:'標準車廂',biz:'商務車廂',any:''}[w.seat]}`;
+  navigator.clipboard.writeText(txt).then(()=>toast('已複製：'+txt),()=>toast(txt));
+}
+$('#checkNow').addEventListener('click',async()=>{await api('/api/check-now',{});toast('馬上檢查一次…');setTimeout(()=>refresh(true),2500)});
+
+/* ---------- hot band ---------- */
+function renderHot(){
+  const list=[];
+  S.watches.forEach(w=>w.active&&w.trains.forEach(t=>{if(t.good&&!t.departed)list.push({w,t})}));
+  const h=$('#hot');
+  if(!list.length){h.classList.remove('show');document.title='高鐵追票小幫手';return}
+  h.classList.add('show');
+  $('#hotTitle').textContent=`現在有 ${list.length} 班可以訂！`;
+  $('#hotList').innerHTML=list.slice(0,4).map(({w,t})=>`<div class="hotrow"><span class="tn">${esc(tno(t.train))}</span>
+    <span class="sp">${esc(dlabel(w.date))} ${esc(sname(w.origin))}→${esc(sname(w.dest))}　${esc(t.dep)} 出發・標準${LVs[t.std]??'—'}／商務${LVs[t.biz]??'—'}・${esc(ago(t.since))}偵測到</span>
+    <button class="wbtn ghost" data-copy="${esc(w.id)}|${esc(t.train)}">複製訂票資訊</button>
+    <a class="wbtn" href="${esc(S.booking_url)}" target="_blank" rel="noopener">去訂票 →</a></div>`).join('')+
+    (list.length>4?`<div style="margin-top:8px">還有 ${list.length-4} 班，請看下方追蹤列表</div>`:'');
+}
+$('#hotList').addEventListener('click',e=>{const c=e.target.closest('[data-copy]');if(c){const[id,tr]=c.dataset.copy.split('|');copyInfo(id,tr)}});
+
+/* ---------- events & stats ---------- */
+const EVN={release:'有票',split:'可分段',soldout:'售完',error:'錯誤',info:'系統'};
+function renderEvents(){
+  const f=$('#evFilter').value;
+  const list=events.filter(e=>!f||e.type===f||(f==='release'&&e.type==='split')).slice(-150).reverse();
+  $('#events').innerHTML=list.length?list.map(e=>`<div class="ev"><time>${esc(hm(e.ts))}<br>${esc(e.ts.slice(5,10).replace('-','/'))}</time>
+    <div><span class="k ${esc(e.type)}">${EVN[e.type]||esc(e.type)}</span>${e.o?esc(sname(e.o))+'→'+esc(sname(e.d))+' '+esc((e.date||'').slice(5).replace('-','/'))+'　':''}${esc(e.msg)}</div></div>`).join(''):'<div class="empty">還沒有紀錄</div>';
+  const hrs=Array(24).fill(0);let n=0;
+  events.forEach(e=>{if(e.type==='release'&&!e.first){hrs[new Date(e.ts).getHours()]++;n++}});
+  const mx=Math.max(1,...hrs);
+  $('#bars').innerHTML=hrs.map((v,i)=>`<div style="height:${v/mx*100}%" title="${i}點：${v} 次"></div>`).join('');
+  $('#barx').innerHTML=hrs.map((_,i)=>`<span>${i%3===0?i:''}</span>`).join('');
+  $('#statSub').textContent=n?`已記錄 ${n} 次釋票（不含剛加入時就有位的車次）。`:'還沒有釋票紀錄，開始追蹤後會逐漸累積出你常搭路線的釋票時段。';
+}
+$('#evFilter').addEventListener('change',renderEvents);
+$('#evClear').addEventListener('click',async()=>{await api('/api/events/clear',{});events=[];renderEvents()});
+
+/* ---------- status ---------- */
+function renderStatus(ok){
+  const act=S?S.watches.filter(w=>w.active).length:0;
+  const cls=!ok?'bad':S.demo?'demo':(S.last_error?'bad':'');
+  const txt=!ok?'與追票程式失去連線，請確認視窗沒有被關掉':
+    `${S.demo?'示範模式':'即時資料'}・追蹤 ${act} 組・上次檢查 ${S.last_tick?hm(S.last_tick):'—'}${S.last_error?'・'+S.last_error:''}`;
+  $('#status').innerHTML=`<span class="dot ${cls}"></span><span>${esc(txt)}</span>`;
+  $('#demoBanner').hidden=!(ok&&S.demo);
+}
+
+/* ---------- alerts: notification + sound + title ---------- */
+function beep(){
+  if(!actx)return;
+  const t0=actx.currentTime;
+  [0,.18,.36,.9,1.08,1.26].forEach((d,i)=>{const o=actx.createOscillator(),g=actx.createGain();
+    o.type='sine';o.frequency.value=i%3===2?1320:988;g.gain.setValueAtTime(.0001,t0+d);g.gain.exponentialRampToValueAtTime(.35,t0+d+.02);
+    g.gain.exponentialRampToValueAtTime(.0001,t0+d+.16);o.connect(g).connect(actx.destination);o.start(t0+d);o.stop(t0+d+.18)});
+}
+function flashTitle(msg){
+  clearInterval(flashTimer);let on=false,n=0;
+  flashTimer=setInterval(()=>{document.title=(on=!on)?'【有票！】'+msg:'高鐵追票小幫手';if(++n>40||document.hasFocus()&&n>6){clearInterval(flashTimer);document.title='高鐵追票小幫手'}},800);
+}
+function announce(evs){
+  const e=evs[evs.length-1];
+  const msg=`${e.o?sname(e.o)+'→'+sname(e.d)+' ':''}${e.msg}`;
+  if(alertsOn){beep();
+    try{if('Notification'in window&&Notification.permission==='granted'){const n=new Notification(evs.length>1?`有 ${evs.length} 班釋出座位！`:'有票了！快去訂',{body:msg,tag:'thsr',requireInteraction:true});n.onclick=()=>{window.focus();n.close()}}}catch(x){}
+    try{navigator.vibrate&&navigator.vibrate([300,100,300])}catch(x){}}
+  flashTitle(msg);toast(msg);
+}
+$('#alertBtn').addEventListener('click',async()=>{
+  try{actx=actx||new (window.AudioContext||window.webkitAudioContext)();await actx.resume()}catch(e){}
+  if('Notification'in window&&Notification.permission==='default'){try{await Notification.requestPermission()}catch(e){}}
+  alertsOn=true;store.set('alerts',true);beep();updAlertBtn();
+  toast(('Notification'in window&&Notification.permission==='granted')?'已啟用！有票時會響鈴並跳出桌面通知':'已啟用聲音提醒（桌面通知被瀏覽器封鎖，可到網址列左側允許）');
+});
+function updAlertBtn(){const b=$('#alertBtn');b.classList.toggle('on',alertsOn);b.textContent=alertsOn?'提醒已開啟 ✓':'啟用聲音與桌面提醒'}
+if(store.get('alerts',false)){document.addEventListener('pointerdown',function once(){try{actx=new (window.AudioContext||window.webkitAudioContext)();actx.resume();alertsOn=true;updAlertBtn()}catch(e){}document.removeEventListener('pointerdown',once)},{once:true})}
+
+/* ---------- settings ---------- */
+function openSettings(){
+  const c=S.config;
+  $('#sCid').value=c.tdx.client_id||'';$('#sSecret').value='';$('#sSecret').placeholder=c.tdx.client_secret_set?'已設定（留空表示不變）':'';
+  $('#sDemo').checked=c.demo===true;
+  $('#eOn').checked=!!c.email.enabled;$('#eTo').value=c.email.to||'';$('#eHost').value=c.email.smtp_host||'';$('#ePort').value=c.email.smtp_port||465;
+  $('#eSec').value=c.email.security||'ssl';$('#eUser').value=c.email.username||'';$('#ePass').value='';$('#ePass').placeholder=c.email.password_set?'已設定（留空表示不變）':'';
+  $('#nOn').checked=!!c.ntfy.enabled;$('#nTopic').value=c.ntfy.topic||'';$('#nServer').value=c.ntfy.server||'https://ntfy.sh';
+  $('#pToday').value=c.poll.today_sec;$('#pFuture').value=c.poll.future_sec;$('#nCool').value=c.notify.cooldown_min;
+  $('#qS').value=c.notify.quiet_start||'';$('#qE').value=c.notify.quiet_end||'';$('#nSold').checked=!!c.notify.notify_soldout;$('#nOpen').checked=c.notify.opening_reminder!==false;
+  $('#dlg').showModal();
+}
+function collect(){
+  return{tdx:{client_id:$('#sCid').value.trim(),client_secret:$('#sSecret').value.trim()},
+    demo:$('#sDemo').checked?true:null,
+    email:{enabled:$('#eOn').checked,to:$('#eTo').value.trim(),smtp_host:$('#eHost').value.trim(),smtp_port:+$('#ePort').value||465,security:$('#eSec').value,username:$('#eUser').value.trim(),sender:$('#eUser').value.trim(),password:$('#ePass').value},
+    ntfy:{enabled:$('#nOn').checked,topic:$('#nTopic').value.trim(),server:$('#nServer').value.trim()||'https://ntfy.sh'},
+    poll:{today_sec:+$('#pToday').value||60,future_sec:+$('#pFuture').value||300},
+    notify:{cooldown_min:+$('#nCool').value||0,quiet_start:$('#qS').value,quiet_end:$('#qE').value,notify_soldout:$('#nSold').checked,opening_reminder:$('#nOpen').checked}};
+}
+$('#settingsBtn').addEventListener('click',openSettings);$('#demoSetup').addEventListener('click',openSettings);
+$('#setCancel').addEventListener('click',()=>$('#dlg').close());
+$('#gmailPreset').addEventListener('click',()=>{$('#eHost').value='smtp.gmail.com';$('#ePort').value=465;$('#eSec').value='ssl';if(!$('#eUser').value&&$('#eTo').value.includes('@gmail'))$('#eUser').value=$('#eTo').value.split(',')[0].trim();toast('已填入 Gmail 設定')});
+$('#nRand').addEventListener('click',()=>{const a=new Uint8Array(6);crypto.getRandomValues(a);$('#nTopic').value='thsr-'+[...a].map(x=>x.toString(36).padStart(2,'0')).join('').slice(0,10)});
+$('#setForm').addEventListener('submit',async e=>{e.preventDefault();
+  try{const j=await api('/api/config',collect());$('#dlg').close();toast(j.demo?'已儲存（目前仍為示範模式）':'已儲存，開始使用 TDX 即時資料');refresh(true)}catch(x){toast(x.message)}});
+$$('[data-test]').forEach(b=>b.addEventListener('click',async()=>{
+  const k=b.dataset.test,old=b.textContent;b.disabled=true;b.textContent='處理中…';
+  try{await api('/api/config',collect());const j=await api('/api/test-'+k,{});toast(j.msg)}catch(x){toast(x.message)}
+  finally{b.disabled=false;b.textContent=old}}));
+
+/* ---------- loop ---------- */
+async function refresh(force){
+  try{
+    const j=await api('/api/state?since='+seq);
+    const firstS=!S;S=j;
+    if(firstS){fillStations()}
+    const fresh=j.events.filter(e=>e.id>seq);
+    events=events.concat(fresh).slice(-600);
+    const hot=fresh.filter(e=>e.type==='release'||e.type==='split');
+    if(!firstLoad&&hot.length)announce(hot);
+    seq=j.seq;firstLoad=false;
+    renderStatus(true);renderWatches();renderHot();renderEvents();
+  }catch(e){renderStatus(false)}
+}
+refresh();setInterval(refresh,3000);
+}
+</script>
+</body>
+</html>
