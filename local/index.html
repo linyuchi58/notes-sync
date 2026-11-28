@@ -81,6 +81,10 @@ input:focus,select:focus,button:focus-visible{outline:2px solid var(--brand);out
 .tm{font-variant-numeric:tabular-nums;white-space:nowrap}
 .tm small{color:var(--mute)}
 .pills{display:flex;gap:5px;flex-wrap:wrap;justify-content:flex-end}
+.new{align-self:center;font-size:11.5px;font-weight:800;color:var(--brand);margin-left:4px;letter-spacing:.5px}
+.bk{background:var(--brand);color:#fff;border-radius:999px;padding:5px 12px;font-size:13.5px;font-weight:700;text-decoration:none;min-height:34px;display:inline-flex;align-items:center}
+.legend{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--mute);margin-bottom:12px}
+.wtitle{font-size:19px;font-weight:800;flex-basis:100%}
 .pill{font-size:13px;border-radius:999px;padding:3px 9px;white-space:nowrap;font-weight:600}
 .l2{background:var(--okbg);color:var(--ok)}.l1{background:var(--limbg);color:var(--lim)}.l0{background:var(--fullbg);color:var(--full)}.ln{background:var(--fullbg);color:var(--mute);font-weight:400}
 .wcard{border:1px solid var(--line);border-radius:14px;margin-bottom:14px;overflow:hidden;background:var(--card)}
@@ -127,6 +131,7 @@ legend{font-weight:800;padding:0 6px}
   <div class="logo"><i>高</i>高鐵追票小幫手</div>
   <div class="status" id="status"><span class="dot"></span><span>連線中…</span></div>
   <button class="tbtn" id="alertBtn">啟用聲音與桌面提醒</button>
+  <a class="tbtn" id="bookTop" href="https://irs.thsrc.com.tw/IMINT/?locale=tw" target="_blank" rel="noopener" style="text-decoration:none;display:inline-flex;align-items:center">高鐵訂票</a>
   <button class="tbtn" id="settingsBtn">設定</button>
 </header>
 
@@ -163,8 +168,9 @@ legend{font-weight:800;padding:0 6px}
       <label>什麼時候通知我</label>
       <div class="seg" id="segLevel"><button data-v="limited" class="on">有任何座位就通知</button><button data-v="available">「尚有座位」才通知</button></div>
       <label class="check"><input type="checkbox" id="fSplit" checked> 直達買不到時，幫我找「同車分段」的組合</label>
-      <label for="fNote">備註（選填）</label>
-      <input id="fNote" maxlength="40" placeholder="例如：過年回家、帶爸媽">
+      <div class="row"><div style="flex:0 1 110px"><label for="fPax">人數</label><select id="fPax"><option value="1">1 位</option><option value="2">2 位</option><option value="3">3 位</option><option value="4">4 位</option><option value="5">5 位</option><option value="6">6 位</option><option value="7">7 位</option><option value="8">8 位</option><option value="9">9 位</option><option value="10">10 位</option></select></div><div><label for="fNote">名稱／備註（選填）</label>
+      <input id="fNote" maxlength="40" placeholder="例如：聖誕節回台南"></div></div>
+      <div class="sub" id="paxTip" style="margin-top:4px"></div>
       <div class="row" style="margin-top:14px">
         <button class="btn sec" id="browseBtn">查詢車次與座位</button>
         <button class="btn" id="watchWindowBtn">追蹤這個時段所有車次</button>
@@ -185,6 +191,7 @@ legend{font-weight:800;padding:0 6px}
         </div>
       </div>
       <div class="sub" style="margin-bottom:10px">橘色亮起的車次＝現在符合你的條件，可以去訂。只要這個程式開著，關掉網頁也會繼續盯，並寄 Email / 推播給你。</div>
+      <div class="legend"><span class="pill l2">有位</span>尚有座位 <span class="pill l1">有限</span>座位有限 <span class="pill l0">售完</span>已無座位 <span>・資料來源：交通部 TDX，約每 5 分鐘更新</span></div>
       <div id="watches"></div>
     </section>
   </div>
@@ -309,11 +316,12 @@ function fillStations(){
   $('#fO').value=last.o||'1000';$('#fD').value=last.d||'1070';
   const t=twNow();$('#fDate').value=last.date&&last.date>=ymd(t)?last.date:ymd(t);
   if(last.from)$('#fFrom').value=last.from; if(last.to)$('#fTo').value=last.to;
-  setSeg('#segSeat',last.seat||'std');setSeg('#segLevel',last.level||'limited');
+  if(last.pax)$('#fPax').value=last.pax;setSeg('#segSeat',last.seat||'std');setSeg('#segLevel',last.level||'limited');
   if(last.split===false)$('#fSplit').checked=false;
   dateChips();openInfo();
 }
-function saveForm(){store.set('form',{o:$('#fO').value,d:$('#fD').value,date:$('#fDate').value,from:$('#fFrom').value,to:$('#fTo').value,seat:pref.seat,level:pref.level,split:$('#fSplit').checked})}
+function paxTip(){const n=+$('#fPax').value;$('#paxTip').textContent=n>1&&pref.level==='limited'?`${n} 位同行時，「座位有限」不一定夠 ${n} 張，可考慮改成「尚有座位」才通知。`:''}
+function saveForm(){paxTip();store.set('form',{pax:$('#fPax').value,o:$('#fO').value,d:$('#fD').value,date:$('#fDate').value,from:$('#fFrom').value,to:$('#fTo').value,seat:pref.seat,level:pref.level,split:$('#fSplit').checked})}
 function setSeg(sel,v){$$(sel+' button').forEach(b=>b.classList.toggle('on',b.dataset.v===v));pref[sel==='#segSeat'?'seat':'level']=v}
 $$('.seg').forEach(seg=>seg.addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;setSeg('#'+seg.id,b.dataset.v);saveForm()}));
 function dateChips(){
@@ -332,14 +340,14 @@ function openInfo(){
     (o<=t?`${dlabel(v)}，距今 ${days} 天，已開放訂位。`:`${dlabel(v)} 的車票將於 <b>${dlabel(ymd(o))} 00:00</b> 開放訂位（一般規則，連假依高鐵公告）。可以先加入追蹤。`);
 }
 ['#fDate','#fO','#fD','#fFrom','#fTo'].forEach(s=>$(s).addEventListener('change',()=>{dateChips();openInfo();saveForm();clearBrowse()}));
-$('#fSplit').addEventListener('change',saveForm);
+$('#fSplit').addEventListener('change',saveForm);$('#fPax').addEventListener('change',saveForm);
 $('#swap').addEventListener('click',()=>{const a=$('#fO').value;$('#fO').value=$('#fD').value;$('#fD').value=a;saveForm();clearBrowse()});
 function clearBrowse(){browseData=null;$('#browseList').innerHTML='';$('#browseNote').innerHTML='';$('#selBar').hidden=true}
 function formBase(){
   const o=$('#fO').value,d=$('#fD').value;
   if(o===d){toast('起站和到站不能一樣');return null}
   if(!$('#fDate').value){toast('請選日期');return null}
-  return {origin:o,dest:d,date:$('#fDate').value,seat:pref.seat,min_level:pref.level,split:$('#fSplit').checked,note:$('#fNote').value.trim(),time_from:$('#fFrom').value||'00:00',time_to:$('#fTo').value||'23:59'};
+  return {origin:o,dest:d,date:$('#fDate').value,seat:pref.seat,min_level:pref.level,passengers:+$('#fPax').value||1,split:$('#fSplit').checked,note:$('#fNote').value.trim(),time_from:$('#fFrom').value||'00:00',time_to:$('#fTo').value||'23:59'};
 }
 $('#browseBtn').addEventListener('click',async()=>{
   const f=formBase();if(!f)return;
@@ -383,7 +391,7 @@ function renderWatches(){
     const good=w.trains.filter(t=>t.good&&!t.departed);
     const cond=`${{std:'標準車廂',biz:'商務車廂',any:'不限車廂'}[w.seat]}・${w.min_level==='available'?'尚有座位才通知':'有位就通知'}${w.split?'・找分段':''}`;
     const scope=w.mode==='trains'?w.trains.length+' 班指定車次':`${esc(w.time_from)}–${esc(w.time_to)} 出發`;
-    const st=!w.active?(w.expired?'已結束':'已暫停'):w.not_open?`${dlabel(w.open_date)} 開賣`:w.error?'<span style="color:var(--err)">'+esc(w.error)+'</span>':
+    const st=!w.active?(w.booked?'已訂到，停止追蹤':w.expired?'已結束':'已暫停'):w.not_open?`${dlabel(w.open_date)} 開賣`:w.error?'<span style="color:var(--err)">'+esc(w.error)+'</span>':
       (w.checked?`${ago(w.checked)}檢查・${w.next_in}s 後再查`:'等待第一次檢查…');
     const shown=(expanded.has(w.id)||w.trains.length<=8)?w.trains:w.trains.filter(t=>t.good&&!t.departed);
     const hidden=w.trains.length-shown.length;
@@ -391,12 +399,13 @@ function renderWatches(){
       <span class="no">${esc(tno(t.train))}</span>
       <span class="tm">${esc(t.dep)} → ${esc(t.arr)} <small>${t.departed?'已發車':t.good&&t.since?ago(t.since).replace('前','')+'起有位':''}</small>
         <span class="hist" title="最近狀態變化">${(t.hist||[]).map(h=>{const lv=w.seat==='biz'?h.biz:w.seat==='any'?Math.max(h.std??-1,h.biz??-1):h.std;return `<span class="h${lv<0||lv==null?0:lv}"></span>`}).join('')}</span></span>
-      <span class="pills">${w.not_open?'<span class="pill ln">尚未開賣</span>':pill(t.std,'標準')+pill(t.biz,'商務')}${t.good&&!t.departed?`<button class="ibtn" data-copy="${esc(w.id)}|${esc(t.train)}">複製</button>`:''}</span></div>`).join('')+(w.trains.length>8?`<div class="wtr" style="display:block;text-align:center"><button class="ibtn" data-act="more" data-id="${esc(w.id)}">${expanded.has(w.id)?'只顯示可訂的車次':`顯示全部 ${w.trains.length} 班${hidden?`（另有 ${hidden} 班目前不符合條件）`:''}`}</button></div>`:'')
+      <span class="pills">${w.not_open?'<span class="pill ln">尚未開賣</span>':pill(t.std,'標準')+pill(t.biz,'商務')}${t.good&&!t.departed&&t.since&&Date.now()-new Date(t.since).getTime()<15*60000?'<span class="new">NEW</span>':''}${t.good&&!t.departed?`<a class="bk" href="${esc(S.booking_url)}" target="_blank" rel="noopener">訂票</a><button class="ibtn" data-copy="${esc(w.id)}|${esc(t.train)}">複製</button>`:''}</span></div>`).join('')+(w.trains.length>8?`<div class="wtr" style="display:block;text-align:center"><button class="ibtn" data-act="more" data-id="${esc(w.id)}">${expanded.has(w.id)?'只顯示可訂的車次':`顯示全部 ${w.trains.length} 班${hidden?`（另有 ${hidden} 班目前不符合條件）`:''}`}</button></div>`:'')
       :`<div class="empty" style="padding:16px">${w.active?(w.not_open?'尚未開賣，開賣後自動開始檢查座位':'讀取車次中…'):'—'}</div>`;
     return `<article class="wcard">
-      <div class="whead"><span class="dt">${esc(dlabel(w.date))}</span><span class="rt">${esc(sname(w.origin))} → ${esc(sname(w.dest))}</span>
-        ${good.length?`<span class="tag go">${good.length} 班可訂</span>`:''}${w.note?`<span class="tag">${esc(w.note)}</span>`:''}
+      <div class="whead">${w.note?`<span class="wtitle">${esc(w.note)}</span>`:''}<span class="dt">${esc(dlabel(w.date))}</span><span class="rt">${esc(sname(w.origin))} → ${esc(sname(w.dest))}</span>
+        ${w.booked?'<span class="tag go">已訂到 🎉</span>':good.length?`<span class="tag go">${good.length} 班可訂</span>`:''}${(w.passengers||1)>1?`<span class="tag">${esc(w.passengers)} 位</span>`:''}
         <span style="flex:1"></span>
+        ${w.active?`<button class="ibtn" data-act="booked" data-id="${esc(w.id)}">我訂到了</button>`:''}
         <button class="ibtn" data-act="toggle" data-id="${esc(w.id)}">${w.active?'暫停':'恢復'}</button>
         <button class="ibtn" data-act="edit" data-id="${esc(w.id)}">修改</button>
         <button class="ibtn" data-act="del" data-id="${esc(w.id)}">${pendingDel===w.id?'確定刪除？':'刪除'}</button></div>
@@ -410,16 +419,18 @@ $('#watches').addEventListener('click',async e=>{
   if(b.dataset.act==='del'){if(pendingDel!==id){pendingDel=id;renderWatches();setTimeout(()=>{if(pendingDel===id){pendingDel=null;renderWatches()}},4000);return}
     pendingDel=null;await api('/api/watch/delete',{id});toast('已刪除');refresh(true)}
   if(b.dataset.act==='more'){expanded.has(id)?expanded.delete(id):expanded.add(id);renderWatches();return}
+  if(b.dataset.act==='booked'){if(pendingDel!=='b'+id){pendingDel='b'+id;b.textContent='確定訂到了？';setTimeout(()=>{if(pendingDel==='b'+id){pendingDel=null;renderWatches()}},4000);return}
+    pendingDel=null;await api('/api/watch/booked',{id});toast('恭喜訂到！已停止這組追蹤 🎉');refresh(true);return}
   if(b.dataset.act==='toggle'){await api('/api/watch/toggle',{id});refresh(true)}
   if(b.dataset.act==='edit'&&w){
     $('#fO').value=w.origin;$('#fD').value=w.dest;$('#fDate').value=w.date;$('#fFrom').value=w.time_from;$('#fTo').value=w.time_to;
-    setSeg('#segSeat',w.seat);setSeg('#segLevel',w.min_level);$('#fSplit').checked=!!w.split;$('#fNote').value=w.note||'';
+    $('#fPax').value=w.passengers||1;setSeg('#segSeat',w.seat);setSeg('#segLevel',w.min_level);$('#fSplit').checked=!!w.split;$('#fNote').value=w.note||'';
     await api('/api/watch/delete',{id});dateChips();openInfo();saveForm();
     toast('已載入到左邊表單，調整後重新加入追蹤');$('#browseBtn').click();window.scrollTo({top:0,behavior:'smooth'});refresh(true)}
 });
 function copyInfo(id,tr){
   const w=S.watches.find(x=>x.id===id);if(!w)return;const t=w.trains.find(x=>x.train===tr)||{};
-  const txt=`${w.date} ${dlabel(w.date)} ${sname(w.origin)}→${sname(w.dest)} ${tno(tr)}次 ${t.dep||''}出發 ${{std:'標準車廂',biz:'商務車廂',any:''}[w.seat]}`;
+  const txt=`${w.date} ${dlabel(w.date)} ${sname(w.origin)}→${sname(w.dest)} ${tno(tr)}次 ${t.dep||''}出發 ${{std:'標準車廂',biz:'商務車廂',any:''}[w.seat]} ${w.passengers||1}位`;
   navigator.clipboard.writeText(txt).then(()=>toast('已複製：'+txt),()=>toast(txt));
 }
 $('#checkNow').addEventListener('click',async()=>{await api('/api/check-now',{});toast('馬上檢查一次…');setTimeout(()=>refresh(true),2500)});

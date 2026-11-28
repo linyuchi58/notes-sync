@@ -183,7 +183,7 @@ function validate(b){
   if(b.mode==='trains'&&!trains.length)throw new Error('請至少選一個車次');
   return{id:b.id||Math.random().toString(36).slice(2,10),date:b.date,origin:b.origin,dest:b.dest,mode:b.mode==='trains'?'trains':'window',trains,
     time_from:b.time_from||'00:00',time_to:b.time_to||'23:59',seat:['std','biz','any'].includes(b.seat)?b.seat:'std',
-    min_level:b.min_level==='available'?'available':'limited',split:!!b.split,note:String(b.note||'').slice(0,40),active:true,created:isoNow()};
+    min_level:b.min_level==='available'?'available':'limited',split:!!b.split,passengers:Math.max(1,Math.min(10,+b.passengers||1)),note:String(b.note||'').slice(0,40),active:true,created:isoNow()};
 }
 window.CloudAPI=async function(path,body){
   const u=new URL(path,location.href),q=Object.fromEntries(u.searchParams),p=u.pathname.replace(/^.*\/api\//,'/api/');
@@ -200,9 +200,10 @@ window.CloudAPI=async function(path,body){
     await writeTasks();addLive('info',`開始追蹤 ${w.date} ${NAME[w.origin]}→${NAME[w.dest]}`,w);
     dispatch('');livePoll(true);return{ok:true,watch:w}}
   if(p==='/api/watch/delete'){await loadCloud();tasks.watches=tasks.watches.filter(w=>w.id!==body.id);await writeTasks();return{ok:true}}
+  if(p==='/api/watch/booked'){await loadCloud();const w=tasks.watches.find(x=>x.id===body.id);if(w){w.active=false;w.booked=true;await writeTasks();addLive('info','已訂到票，停止追蹤 🎉',w)}return{ok:true}}
   if(p==='/api/watch/toggle'){await loadCloud();const w=tasks.watches.find(x=>x.id===body.id);
     if(w){const exp=(cloud.expired||[]).includes(w.id);const nowActive=w.active!==false&&!exp;
-      if(nowActive)w.active=false;else{w.active=true;if(exp)w.id=Math.random().toString(36).slice(2,10)}
+      if(nowActive)w.active=false;else{w.active=true;delete w.booked;if(exp)w.id=Math.random().toString(36).slice(2,10)}
       await writeTasks();if(w.active){dispatch('');livePoll(true)}}
     return{ok:true}}
   if(p==='/api/check-now'){dispatch('');livePoll(true);return{ok:true}}

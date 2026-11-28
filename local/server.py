@@ -502,11 +502,12 @@ def build_alert_mail(items, kind="release"):
 <div style="font-size:22px;font-weight:800;margin-top:4px">%s</div></div>
 <div style="border:1px solid #e3e3e3;border-top:0;padding:16px 8px 20px;border-radius:0 0 12px 12px">
 <p style="margin:0 12px 12px;font-size:15px">%s</p>
-<p style="margin:0 12px 10px;font-size:15px"><b>%s</b>　%s%s</p>
+<p style="margin:0 12px 10px;font-size:15px"><b>%s</b>　%s%s%s</p>
 <table style="border-collapse:collapse;width:100%%">%s</table>
 <div style="margin:18px 12px 6px"><a href="%s" style="background:#f26a21;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:700;display:inline-block">立即前往高鐵訂票 →</a></div>
 <p style="margin:12px 12px 0;color:#666;font-size:13px">偵測時間 %s ・ 資料來源時間 %s<br>小提醒：手機上用「T-EX 行動購票」App 訂通常最快；付款期限內完成付款才算訂到。</p>
 </div></div>""" % (esc(subject), esc(intro), esc(w["date"]), esc(route),
+                   ("　%d 位" % w["passengers"]) if (w.get("passengers") or 1) > 1 else "",
                    ("　（%s）" % esc(w["note"])) if w.get("note") else "", "".join(rows), BOOKING_URL,
                    esc(detected), esc(data_t))
     return subject, text, html
@@ -968,6 +969,7 @@ class Watcher:
             "seat": data.get("seat") if data.get("seat") in ("std", "biz", "any") else "std",
             "min_level": "available" if data.get("min_level") == "available" else "limited",
             "split": bool(data.get("split")), "note": str(data.get("note") or "")[:40],
+            "passengers": max(1, min(10, int(data.get("passengers") or 1))),
             "active": True, "created": now_tw().isoformat(timespec="seconds"),
         }
         with self.lock:
@@ -1327,12 +1329,22 @@ class Handler(BaseHTTPRequestHandler):
                     W.wstate.pop(data.get("id"), None)
                     W.save_watches()
                 return self._send(200, {"ok": True})
+            if path == "/api/watch/booked":
+                with W.lock:
+                    for w in W.watches:
+                        if w["id"] == data.get("id"):
+                            w["active"], w["booked"] = False, True
+                            W.add_event("info", "已訂到票，停止追蹤 🎉", w)
+                    W.save_watches()
+                    W.save_events()
+                return self._send(200, {"ok": True})
             if path == "/api/watch/toggle":
                 with W.lock:
                     for w in W.watches:
                         if w["id"] == data.get("id"):
                             w["active"] = not w.get("active", True)
                             w.pop("expired", None)
+                            w.pop("booked", None)
                     W.save_watches()
                 W.wake.set()
                 return self._send(200, {"ok": True})
